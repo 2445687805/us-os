@@ -568,6 +568,8 @@ function defaults(){
     theme: 'rose',
     needs: [], annis: [], beats: [], capsules: [],
     photos: [], dishes: [], ledger: [], habits: [],
+    sync: { url: '', key: '', room: '', on: false, state: 'off', at: 0, msg: '' },
+    settingsAt: 0, ih: {}, tomb: {}, ui: { album: false },
     wheels: [
       { id: 'w1', name: '今晚吃什么', opts: ['火锅', '烤肉', '日料', '炒菜', '面条', '点外卖'] },
       { id: 'w2', name: '周末去哪儿', opts: ['看电影', '逛公园', '逛街', '家里躺平', '短途旅行'] },
@@ -652,8 +654,10 @@ var S;
 })();
 
 function save(){
+  try{ touchItems(Date.now()); }catch(e){}
   var ok = lsWrite(KEY, S);
   if(!ok) toast('本地存储写不进去了，先导出备份、再删几张照片吧');
+  try{ scheduleSync(); }catch(e){}
   return ok;
 }
 
@@ -861,6 +865,10 @@ function todayTip(){
   return { ico: g[0], t: g[1] + '，' + S.names.he + ' & ' + S.names.she, p: g[2], go: 'beats' };
 }
 
+function albumOn(){
+  return !!(S.ui && S.ui.album) || (S.photos && S.photos.length > 0);
+}
+
 function renderHome(){
   var d = dayIncl(S.since);
   var pend = S.needs.filter(function(n){ return !n.done; }).length;
@@ -871,7 +879,9 @@ function renderHome(){
   var tip = todayTip();
   var g = greeting();
 
-  var appsHtml = APPS.map(function(a){
+  var appsHtml = APPS.filter(function(a){
+    return a[0] !== 'album' || albumOn();
+  }).map(function(a){
     var b = badgeFor(a[0]);
     return '<button class="app" data-go="' + a[0] + '">' +
       '<span class="ico">' + a[1] + '</span><span class="nm">' + a[2] + '</span>' +
@@ -888,8 +898,9 @@ function renderHome(){
 
   $('#home').innerHTML =
     '<header class="topbar">' +
-      '<div class="logo"><span class="dot"></span><b>Us.OS</b><span class="ver">v2.0</span></div>' +
+      '<div class="logo"><span class="dot"></span><b>Us.OS</b><span class="ver">v2.1</span></div>' +
       '<div class="top-right">' +
+        '<button class="icon-btn sm" data-go="settings" id="cloudDot" aria-label="云同步">☁︎</button>' +
         '<button class="icon-btn sm" data-go="search" aria-label="搜索">🔍</button>' +
         '<span id="clock"></span>' +
       '</div>' +
@@ -933,9 +944,11 @@ function renderHome(){
     '</section>' +
 
     '<p class="tagline">慢慢记录，<i>♡</i>&nbsp;慢慢爱你</p>' +
-    '<div class="foot">Us.OS v2.0 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · 数据存在这台设备</div>';
+    '<div class="foot">Us.OS v2.1 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · ' +
+      (syncReady() ? '已连云端' : '数据存在这台设备') + '</div>';
 
   tick();
+  try{ renderSyncUI(); }catch(e){}
 }
 
 /* 时间 */
@@ -2211,6 +2224,293 @@ App.habits = {
   }
 };
 
+/* ================= 云同步 =================
+   思路：整份文档放一行，客户端做「按条目合并」
+   · 每条记录带 _u（最后修改时间），同一 id 取较新的
+   · 删除留墓碑（tomb），避免已删的条从对方那边复活
+   · 合并是收敛的：两边都推，最终内容一致
+*/
+var SYNC_MODS = ['needs', 'annis', 'beats', 'capsules', 'dishes', 'ledger', 'habits'];
+var syncTimer = null, syncInFlight = false, syncQueued = false, syncSuppress = false;
+
+function syncReady(){
+  var c = S.sync || {};
+  return !!(c.on && c.url && c.key && c.room);
+}
+function syncBase(){ return String((S.sync && S.sync.url) || '').replace(/\/+$/, ''); }
+function syncHdrs(){
+  return {
+    'apikey': S.sync.key,
+    'Authorization': 'Bearer ' + S.sync.key,
+    'Content-Type': 'application/json'
+  };
+}
+
+function stableHash(it){
+  var c = {}, k;
+  for(k in it){ if(k !== '_u') c[k] = it[k]; }
+  return JSON.stringify(c);
+}
+
+/* 每次保存前：给变化过的条目打时间戳，删掉的留墓碑 */
+function touchItems(now){
+  SYNC_MODS.forEach(function(mod){
+    var arr = S[mod] || [];
+    var ih = S.ih[mod] || (S.ih[mod] = {});
+    var seen = {};
+    arr.forEach(function(it){
+      if(!it || !it.id) return;
+      seen[it.id] = 1;
+      var h = stableHash(it);
+      if(ih[it.id] !== h){ ih[it.id] = h; it._u = now; }
+      if(!it._u) it._u = it.ts || now;
+    });
+    Object.keys(ih).forEach(function(id){
+      if(!seen[id]){ delete ih[id]; addTomb(mod, id, now); }
+    });
+  });
+  var hs = JSON.stringify([S.names, S.avatar, S.since, S.status, S.theme]);
+  if(S.ih.settings !== hs){ S.ih.settings = hs; S.settingsAt = now; }
+}
+
+function addTomb(mod, id, at){
+  var t = S.tomb[mod] || (S.tomb[mod] = []);
+  t.push({ id: id, u: at });
+  if(t.length > 300) t.splice(0, t.length - 300);
+}
+
+function mergeTombs(a, b){
+  var map = {};
+  (a || []).concat(b || []).forEach(function(t){
+    if(!t || !t.id) return;
+    if(!map[t.id] || (t.u || 0) > (map[t.id].u || 0)) map[t.id] = { id: t.id, u: t.u || 0 };
+  });
+  return Object.keys(map).map(function(k){ return map[k]; });
+}
+function isDead(tombs, it){
+  for(var i = 0; i < tombs.length; i++){
+    if(tombs[i].id === it.id) return (tombs[i].u || 0) >= (it._u || 0);
+  }
+  return false;
+}
+
+function localPayload(){
+  var data = { tombs: {} };
+  SYNC_MODS.forEach(function(m){
+    data[m] = S[m] || [];
+    data.tombs[m] = S.tomb[m] || [];
+  });
+  return {
+    v: 2,
+    at: Date.now(),
+    settings: {
+      names: S.names, avatar: S.avatar, since: S.since,
+      status: S.status, theme: S.theme, settingsAt: S.settingsAt || 0
+    },
+    data: data
+  };
+}
+
+/* 把云端内容并进来；返回本地是否被改动 */
+function mergePayload(remote){
+  if(!remote || !remote.data) return false;
+  var changed = false;
+  SYNC_MODS.forEach(function(mod){
+    var local = S[mod] || [];
+    var rem = remote.data[mod] || [];
+    var tombs = mergeTombs(S.tomb[mod] || [], (remote.data.tombs && remote.data.tombs[mod]) || []);
+    S.tomb[mod] = tombs;
+
+    var map = {};
+    local.forEach(function(x){ if(x && x.id) map[x.id] = x; });
+    rem.forEach(function(x){
+      if(!x || !x.id) return;
+      var cur = map[x.id];
+      if(!cur || (x._u || 0) > (cur._u || 0)) map[x.id] = x;
+    });
+    var out = [];
+    Object.keys(map).forEach(function(id){
+      var it = map[id];
+      if(!isDead(tombs, it)) out.push(it);
+    });
+    out.sort(function(a, b){
+      var d = (a.ts || a._u || 0) - (b.ts || b._u || 0);
+      return d !== 0 ? d : String(a.id) < String(b.id) ? -1 : 1;
+    });
+    if(JSON.stringify(out) !== JSON.stringify(local)) changed = true;
+    S[mod] = out;
+  });
+
+  if(remote.settings && (remote.settings.settingsAt || 0) > (S.settingsAt || 0)){
+    var rs = remote.settings;
+    if(rs.names) S.names = rs.names;
+    if(rs.avatar) S.avatar = rs.avatar;
+    if(rs.since) S.since = rs.since;
+    if(rs.status) S.status = rs.status;
+    if(rs.theme) S.theme = rs.theme;
+    S.settingsAt = rs.settingsAt;
+    changed = true;
+  }
+  return changed;
+}
+
+function sameSyncData(a, b){
+  if(!a || !a.data || !b || !b.data) return false;
+  return JSON.stringify(a.data) === JSON.stringify(b.data) &&
+         JSON.stringify(a.settings || {}) === JSON.stringify(b.settings || {});
+}
+
+function syncUrl(path){
+  return syncBase() + '/rest/v1/' + path;
+}
+
+async function syncPull(){
+  var url = syncUrl('rooms?id=eq.' + encodeURIComponent(S.sync.room) + '&select=payload');
+  var r = await fetch(url, { headers: syncHdrs(), cache: 'no-store' });
+  if(!r.ok){
+    var t = '';
+    try{ t = (await r.text()).slice(0, 120); }catch(e){}
+    throw new Error('拉取 ' + r.status + ' ' + t);
+  }
+  var rows = await r.json();
+  return (rows && rows[0] && rows[0].payload) || null;
+}
+
+async function syncPush(payload){
+  var body = JSON.stringify([{ id: S.sync.room, payload: payload, updated_at: new Date().toISOString() }]);
+  var h = syncHdrs();
+  h['Prefer'] = 'resolution=merge-duplicates,return=minimal';
+  var r = await fetch(syncUrl('rooms'), { method: 'POST', headers: h, body: body });
+  if(!r.ok){
+    var t = '';
+    try{ t = (await r.text()).slice(0, 160); }catch(e){}
+    throw new Error('写入 ' + r.status + ' ' + t);
+  }
+}
+
+async function syncNow(manual){
+  if(!syncReady()){ if(manual) toast('先在设置里填好云同步的三项信息'); return; }
+  if(syncInFlight){ syncQueued = true; return; }
+  syncInFlight = true;
+  S.sync.state = 'syncing'; renderSyncUI();
+  try{
+    var remote = await syncPull();
+    var changedLocal = mergePayload(remote);
+    var payload = localPayload();
+    if(!remote || !sameSyncData(remote, payload)){
+      await syncPush(payload);
+    }
+    S.sync.state = 'ok'; S.sync.at = Date.now(); S.sync.msg = '';
+    lsWrite(KEY, S);
+    if(changedLocal){
+      renderHome();
+      if(ui.app) paint();
+    }
+    if(manual) toast('已同步 ♡');
+  }catch(e){
+    S.sync.state = 'error';
+    S.sync.msg = String((e && e.message) || e).slice(0, 120);
+    if(manual) toast('同步失败：' + S.sync.msg);
+  }finally{
+    syncInFlight = false;
+    renderSyncUI();
+    if(syncQueued){ syncQueued = false; setTimeout(function(){ syncNow(); }, 600); }
+  }
+}
+
+function scheduleSync(){
+  if(!syncReady() || syncSuppress) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(function(){ syncNow(); }, 1200);
+}
+
+function renderSyncUI(){
+  var dot = $('#cloudDot');
+  if(dot){
+    var st = (S.sync && S.sync.state) || 'off';
+    dot.textContent = st === 'error' ? '⚠︎' : st === 'ok' ? '☁︎' : st === 'syncing' ? '↻' : '☁︎';
+    dot.style.color = st === 'error' ? 'var(--danger)' :
+      st === 'ok' ? 'var(--mint)' : st === 'syncing' ? 'var(--gold)' : 'var(--ink3)';
+    dot.title = st === 'error' ? '同步出错了：' + (S.sync.msg || '') :
+      st === 'ok' ? '已同步 · ' + new Date(S.sync.at || Date.now()).toLocaleTimeString().slice(0, 5) :
+      st === 'syncing' ? '正在同步…' : '未开启云同步';
+  }
+  var box = $('#syncStat');
+  if(box){
+    var st2 = (S.sync && S.sync.state) || 'off';
+    box.innerHTML = st2 === 'off' ? '<span class="tag t-other">未开启</span>'
+      : st2 === 'ok' ? '<span class="tag t-daily">已同步 ' + new Date(S.sync.at).toLocaleTimeString().slice(0, 5) + '</span>'
+      : st2 === 'syncing' ? '<span class="tag t-food">同步中…</span>'
+      : '<span class="tag t-buy">出错：' + esc(S.sync.msg || '') + '</span>';
+  }
+}
+
+function inviteLink(){
+  var pack = { u: S.sync.url, k: S.sync.key, r: S.sync.room };
+  var b = '';
+  try{ b = btoa(unescape(encodeURIComponent(JSON.stringify(pack)))); }catch(e){ return ''; }
+  return location.origin + location.pathname + '#join=' + b;
+}
+
+function copyInvite(){
+  if(!syncReady()){ toast('先连接云同步'); return; }
+  var link = inviteLink();
+  var ta = document.createElement('textarea');
+  ta.value = link;
+  ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); }catch(e){}
+  if(navigator.clipboard) navigator.clipboard.writeText(link).catch(function(){});
+  ta.remove();
+  openSheet('邀请链接',
+    '<p class="hint">发给对方。她打开这个链接，会自动填好 Project URL / key / 房间码并立即同步。</p>' +
+    '<textarea class="inp mono" id="ivTxt" readonly style="min-height:92px">' + esc(link) + '</textarea>' +
+    '<button class="btn block" id="ivCopy" style="margin-top:10px">再复制一次</button>',
+    function(r){
+      $('#ivCopy', r).onclick = function(){
+        var t = $('#ivTxt', r); t.select();
+        try{ document.execCommand('copy'); }catch(e){}
+        if(navigator.clipboard) navigator.clipboard.writeText(t.value).catch(function(){});
+        toast('已复制');
+      };
+    });
+}
+
+function randRoom(){
+  var s = 'us-', chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+  for(var i = 0; i < 10; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return s;
+}
+
+function primeSyncState(){
+  S.sync = S.sync || { url: '', key: '', room: '', on: false, state: 'off', at: 0, msg: '' };
+  S.ih = S.ih || {}; S.tomb = S.tomb || {}; S.ui = S.ui || { album: false };
+  SYNC_MODS.forEach(function(mod){
+    S[mod] = S[mod] || [];
+    var ih = S.ih[mod] || (S.ih[mod] = {});
+    S[mod].forEach(function(it){
+      if(!it || !it.id) return;
+      if(!it._u) it._u = it.ts || 0;
+      ih[it.id] = stableHash(it);
+    });
+    S.tomb[mod] = S.tomb[mod] || [];
+  });
+  if(typeof S.settingsAt !== 'number') S.settingsAt = 0;
+  S.ih.settings = JSON.stringify([S.names, S.avatar, S.since, S.status, S.theme]);
+}
+
+function startSyncPoll(){
+  if(startSyncPoll.done) return;
+  startSyncPoll.done = true;
+  setInterval(function(){
+    if(syncReady() && document.visibilityState === 'visible') syncNow();
+  }, 20000);
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState === 'visible' && syncReady()) syncNow();
+  });
+  window.addEventListener('online', function(){ if(syncReady()) syncNow(); });
+}
+
 /* ================= 搜索 ================= */
 App.search = {
   icon: '🔍', title: '搜索', sub: 'SEARCH EVERYTHING',
@@ -2469,6 +2769,35 @@ App.settings = {
           }).join('') +
         '</div>' +
       '</div>' +
+      '<div class="card" style="margin-top:10px">' +
+        '<div class="set-row"><div class="sl"><b>相册（仅本机）</b>' +
+          '<span>照片不上云，只存在当前设备</span></div>' +
+          '<button class="btn sm ' + (albumOn() ? '' : 'ghost') + '" id="stAlbum">' +
+            (albumOn() ? '已开启' : '已关闭') + '</button></div>' +
+      '</div>' +
+
+      '<div class="sec">云同步</div>' +
+      '<div class="card">' +
+        '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">' +
+          '<div><b style="font-size:13.5px">' + (syncReady() ? '已连接' : '未连接') + '</b>' +
+          '<div class="hint" style="font-size:10.5px">两台设备填同一个房间码，记录会合到一起</div></div>' +
+          '<span id="syncStat">' + (syncReady() ? '<span class="tag t-other">读取中</span>' : '<span class="tag t-other">未开启</span>') + '</span>' +
+        '</div>' +
+        '<div class="field" style="margin-top:12px"><label class="flabel">Project URL</label>' +
+          '<input class="inp" id="syUrl" placeholder="https://xxxx.supabase.co" value="' + esc(S.sync.url || '') + '"></div>' +
+        '<div class="field"><label class="flabel">anon public key</label>' +
+          '<input class="inp" id="syKey" placeholder="eyJhbGciOi..." value="' + esc(S.sync.key || '') + '" style="font-size:11px"></div>' +
+        '<div class="field"><label class="flabel">房间码</label>' +
+          '<div class="row2"><input class="inp" id="syRoom" placeholder="us-xxxxxxxxxx" value="' + esc(S.sync.room || '') + '">' +
+          '<button class="btn ghost" id="syGen" style="flex:0 0 auto">随机生成</button></div></div>' +
+        '<div class="row2">' +
+          '<button class="btn" id="syConnect">' + (syncReady() ? '重新连接' : '连接并同步') + '</button>' +
+          '<button class="btn ghost" id="syNow">立即同步</button>' +
+        '</div>' +
+        '<button class="btn ghost block" id="syInvite" style="margin-top:8px">🔗 复制邀请链接</button>' +
+        (syncReady() ? '<button class="btn ghost block" id="syOff" style="margin-top:8px;color:var(--danger)">断开云同步</button>' : '') +
+        '<p class="hint" style="margin-top:10px">房间码就是钥匙，知道它的人都能读写这份记录，别用 1234 这种。照片不上云，只留在各自手机。</p>' +
+      '</div>' +
 
       '<div class="sec">数据</div>' +
       '<div class="card">' +
@@ -2524,6 +2853,42 @@ App.settings = {
         save(); renderHome(); paint(); toast('清空了，重新开始 ♡');
       }, true);
     });
+
+    /* 相册开关 */
+    var alb = $('#stAlbum', root);
+    if(alb) alb.addEventListener('click', function(){
+      S.ui.album = !(S.ui && S.ui.album);
+      save(); renderHome(); paint();
+      if(S.photos.length) toast('相册里还有 ' + S.photos.length + ' 张照片，数据不会丢');
+      else toast(S.ui.album ? '相册已打开' : '相册已收起');
+    });
+
+    /* 云同步 */
+    renderSyncUI();
+    $('#syGen', root).addEventListener('click', function(){
+      $('#syRoom', root).value = randRoom();
+    });
+    $('#syConnect', root).addEventListener('click', function(){
+      var url = $('#syUrl', root).value.trim().replace(/\/+$/, '');
+      var key = $('#syKey', root).value.trim();
+      var room = $('#syRoom', root).value.trim();
+      if(!/^https?:\/\//.test(url)){ toast('Project URL 要以 https:// 开头'); return; }
+      if(key.length < 30){ toast('anon key 看着不完整'); return; }
+      if(room.length < 4){ toast('房间码太短了，换一个长点的'); return; }
+      S.sync.url = url; S.sync.key = key; S.sync.room = room;
+      S.sync.on = true; S.sync.state = 'syncing';
+      save(); renderSyncUI();
+      syncNow(true).then(function(){ if(ui.app === 'settings') paint(); });
+    });
+    $('#syNow', root).addEventListener('click', function(){ syncNow(true); });
+    $('#syInvite', root).addEventListener('click', function(){ copyInvite(); });
+    var off = $('#syOff', root);
+    if(off) off.addEventListener('click', function(){
+      ask('断开云同步', '只是不再和云端同步，本机记录都还在，随时可以再连回来。', '断开', function(){
+        S.sync.on = false; S.sync.state = 'off'; S.sync.msg = '';
+        save(); paint(); toast('已断开云同步');
+      });
+    });
   }
 };
 
@@ -2568,6 +2933,24 @@ App.releases = {
 
 /* ================= 启动 ================= */
 applyTheme();
+primeSyncState();
+startSyncPoll();
+
+/* 邀请链接：#join=base64 */
+(function joinRoom(){
+  var m = /#join=([^&]+)/.exec(location.hash || '');
+  if(!m) return;
+  try{
+    var pack = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
+    if(!pack || !pack.u || !pack.k || !pack.r) return;
+    S.sync.url = pack.u; S.sync.key = pack.k; S.sync.room = pack.r; S.sync.on = true;
+    try{ history.replaceState(null, '', location.pathname); }catch(e){}
+    save();
+    setTimeout(function(){ syncNow(true); }, 400);
+    setTimeout(function(){ toast('已加入房间 ' + pack.r); }, 600);
+  }catch(e){}
+})();
+
 renderHome();
 
 document.addEventListener('keydown', function(e){
@@ -2590,7 +2973,7 @@ document.addEventListener('keydown', function(e){
 })();
 
 /* 供调试 */
-window.UsOS = { S: S, save: save, openApp: openApp };
+window.UsOS = { S: S, save: save, openApp: openApp, syncNow: function(m){ return syncNow(m); }, syncReady: syncReady, payload: localPayload };
 
 })();
 </script>
