@@ -898,7 +898,7 @@ function renderHome(){
 
   $('#home').innerHTML =
     '<header class="topbar">' +
-      '<div class="logo"><span class="dot"></span><b>Us.OS</b><span class="ver">v2.1</span></div>' +
+      '<div class="logo"><span class="dot"></span><b>Us.OS</b><span class="ver">v2.2</span></div>' +
       '<div class="top-right">' +
         '<button class="icon-btn sm" data-go="settings" id="cloudDot" aria-label="云同步">☁︎</button>' +
         '<button class="icon-btn sm" data-go="search" aria-label="搜索">🔍</button>' +
@@ -944,7 +944,7 @@ function renderHome(){
     '</section>' +
 
     '<p class="tagline">慢慢记录，<i>♡</i>&nbsp;慢慢爱你</p>' +
-    '<div class="foot">Us.OS v2.1 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · ' +
+    '<div class="foot">Us.OS v2.2 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · ' +
       (syncReady() ? '已连云端' : '数据存在这台设备') + '</div>';
 
   tick();
@@ -2239,11 +2239,27 @@ function syncReady(){
 }
 function syncBase(){ return String((S.sync && S.sync.url) || '').replace(/\/+$/, ''); }
 function syncHdrs(){
-  return {
-    'apikey': S.sync.key,
-    'Authorization': 'Bearer ' + S.sync.key,
-    'Content-Type': 'application/json'
-  };
+  var h = { 'apikey': S.sync.key, 'Content-Type': 'application/json' };
+  /* 老的 anon key 是 JWT，要带 Bearer；新的 sb_publishable_ 不是 JWT，只能放 apikey */
+  if(/^eyJ/.test(S.sync.key)) h['Authorization'] = 'Bearer ' + S.sync.key;
+  return h;
+}
+
+/* 把各种粘贴方式都收拾成 https://xxxx.supabase.co */
+function normUrl(u){
+  u = String(u || '').trim().replace(/\/+$/, '');
+  var m = /supabase\.com\/dashboard\/project\/([a-z0-9]+)/i.exec(u);
+  if(m) return 'https://' + m[1] + '.supabase.co';
+  if(/^[a-z0-9]{16,}$/i.test(u)) return 'https://' + u + '.supabase.co';
+  if(u && !/^https?:\/\//.test(u)) u = 'https://' + u;
+  return u;
+}
+
+function syncErrText(status, body){
+  if(status === 401 || status === 403) return 'key 不对，或被当成 secret key 拒绝了（' + status + '）';
+  if(status === 404) return '找不到 rooms 表，先把建表 SQL 跑一遍';
+  if(status === 400 && /does not exist|relation/i.test(body || '')) return 'rooms 表还没建，先跑建表 SQL';
+  return 'HTTP ' + status + ' ' + String(body || '').slice(0, 80);
 }
 
 function stableHash(it){
@@ -2369,8 +2385,8 @@ async function syncPull(){
   var r = await fetch(url, { headers: syncHdrs(), cache: 'no-store' });
   if(!r.ok){
     var t = '';
-    try{ t = (await r.text()).slice(0, 120); }catch(e){}
-    throw new Error('拉取 ' + r.status + ' ' + t);
+    try{ t = (await r.text()).slice(0, 160); }catch(e){}
+    throw new Error(syncErrText(r.status, t));
   }
   var rows = await r.json();
   return (rows && rows[0] && rows[0].payload) || null;
@@ -2383,8 +2399,8 @@ async function syncPush(payload){
   var r = await fetch(syncUrl('rooms'), { method: 'POST', headers: h, body: body });
   if(!r.ok){
     var t = '';
-    try{ t = (await r.text()).slice(0, 160); }catch(e){}
-    throw new Error('写入 ' + r.status + ' ' + t);
+    try{ t = (await r.text()).slice(0, 200); }catch(e){}
+    throw new Error(syncErrText(r.status, t));
   }
 }
 
@@ -2785,8 +2801,8 @@ App.settings = {
         '</div>' +
         '<div class="field" style="margin-top:12px"><label class="flabel">Project URL</label>' +
           '<input class="inp" id="syUrl" placeholder="https://xxxx.supabase.co" value="' + esc(S.sync.url || '') + '"></div>' +
-        '<div class="field"><label class="flabel">anon public key</label>' +
-          '<input class="inp" id="syKey" placeholder="eyJhbGciOi..." value="' + esc(S.sync.key || '') + '" style="font-size:11px"></div>' +
+        '<div class="field"><label class="flabel">Publishable key（旧版叫 anon key）</label>' +
+          '<input class="inp" id="syKey" placeholder="sb_publishable_…" value="' + esc(S.sync.key || '') + '" style="font-size:11px"></div>' +
         '<div class="field"><label class="flabel">房间码</label>' +
           '<div class="row2"><input class="inp" id="syRoom" placeholder="us-xxxxxxxxxx" value="' + esc(S.sync.room || '') + '">' +
           '<button class="btn ghost" id="syGen" style="flex:0 0 auto">随机生成</button></div></div>' +
@@ -2796,7 +2812,8 @@ App.settings = {
         '</div>' +
         '<button class="btn ghost block" id="syInvite" style="margin-top:8px">🔗 复制邀请链接</button>' +
         (syncReady() ? '<button class="btn ghost block" id="syOff" style="margin-top:8px;color:var(--danger)">断开云同步</button>' : '') +
-        '<p class="hint" style="margin-top:10px">房间码就是钥匙，知道它的人都能读写这份记录，别用 1234 这种。照片不上云，只留在各自手机。</p>' +
+        '<p class="hint" style="margin-top:10px">找不到这两个值？打开项目后点右上角 <b>Connect</b>，弹窗里就有 Project URL 和 key；也可以 Settings → API Keys → Publishable key。' +
+        '别用 sb_secret_ 开头的那把，那是管理密钥。<br>房间码就是钥匙，知道它的人都能读写这份记录，别用 1234 这种。照片不上云，只留在各自手机。</p>' +
       '</div>' +
 
       '<div class="sec">数据</div>' +
@@ -2869,11 +2886,13 @@ App.settings = {
       $('#syRoom', root).value = randRoom();
     });
     $('#syConnect', root).addEventListener('click', function(){
-      var url = $('#syUrl', root).value.trim().replace(/\/+$/, '');
+      var url = normUrl($('#syUrl', root).value);
       var key = $('#syKey', root).value.trim();
       var room = $('#syRoom', root).value.trim();
-      if(!/^https?:\/\//.test(url)){ toast('Project URL 要以 https:// 开头'); return; }
-      if(key.length < 30){ toast('anon key 看着不完整'); return; }
+      if(!/^https?:\/\/[^.\s]+\.[^.\s]+/.test(url)){ toast('Project URL 要形如 https://xxxx.supabase.co'); return; }
+      if(/^sb_secret_/.test(key)){ toast('这是 secret key，不能放网页里，要填 Publishable key'); return; }
+      if(!/^eyJ/.test(key) && !/^sb_publishable_/.test(key)){ toast('key 看着不对，应该是 sb_publishable_… 或 eyJ 开头的一长串'); return; }
+      if(key.length < 30){ toast('key 没复制全'); return; }
       if(room.length < 4){ toast('房间码太短了，换一个长点的'); return; }
       S.sync.url = url; S.sync.key = key; S.sync.room = room;
       S.sync.on = true; S.sync.state = 'syncing';
