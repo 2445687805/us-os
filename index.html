@@ -2890,7 +2890,7 @@ App.settings = {
         '</div>' +
         '<div class="field" style="margin-top:12px"><label class="flabel">Project URL</label>' +
           '<input class="inp" id="syUrl" placeholder="https://xxxx.supabase.co" value="' + esc(S.sync.url || '') + '"></div>' +
-        '<div class="field"><label class="flabel">Publishable key（旧版叫 anon key）</label>' +
+        '<div class="field"><label class="flabel">Publishable key</label>' +
           '<input class="inp" id="syKey" placeholder="sb_publishable_…" value="' + esc(S.sync.key || '') + '" style="font-size:11px"></div>' +
         '<div class="field"><label class="flabel">房间码</label>' +
           '<div class="row2"><input class="inp" id="syRoom" placeholder="us-xxxxxxxxxx" value="' + esc(S.sync.room || '') + '">' +
@@ -2902,7 +2902,7 @@ App.settings = {
         '<button class="btn ghost block" id="syDiag" style="margin-top:8px">🩺 连接诊断</button>' +
         '<button class="btn ghost block" id="syInvite" style="margin-top:8px">🔗 复制邀请链接</button>' +
         (syncReady() ? '<button class="btn ghost block" id="syOff" style="margin-top:8px;color:var(--danger)">断开云同步</button>' : '') +
-        '<p class="hint" style="margin-top:10px">找不到这两个值？打开项目后点右上角 <b>Connect</b>，弹窗里就有 Project URL 和 key；也可以 Settings → API Keys → Publishable key。' +
+        '<p class="hint" style="margin-top:10px">找不到这两个值？打开项目后点右上角 <b>Connect</b>，弹窗里就有 Project URL 和 key；也可以 Settings → API Keys → Publishable key（老项目在同页的 Legacy 标签里叫 <b>anon</b>）。' +
         '别用 sb_secret_ 开头的那把，那是管理密钥。<br>房间码就是钥匙，知道它的人都能读写这份记录，别用 1234 这种。照片不上云，只留在各自手机。</p>' +
       '</div>' +
 
