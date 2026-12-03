@@ -2265,6 +2265,7 @@ function syncErrText(status, body){
   }
   if(status === 401 || status === 403){
     if(/secret api key required/i.test(msg)) return '这个地址要 secret key，URL 填错了（应该是 https://xxx.supabase.co）';
+    if(/violates row-level security|row-level security policy/i.test(body || '')) return 'RLS 策略没建：重跑建表 SQL 里的 create policy 四条';
     if(/row-level security|permission denied|42501/i.test(msg)) return '表权限没开：给 anon 授权，重跑建表 SQL 的 GRANT 那两行（' + msg + '）';
     if(/invalid api key|no api key/i.test(msg)) return 'key 和这个项目对不上（' + msg + '）';
     if(/jwt/i.test(msg)) return 'key 已失效或被轮换（' + msg + '）';
@@ -2323,6 +2324,7 @@ async function diagSync(){
   var body = String(rd.text || '');
   var verdict;
   if(rd.status === 0) verdict = '根本连不上：URL 写错了，或者手机网络挡了。';
+  else if(/violates row-level security|row-level security policy/i.test(body)) verdict = '权限已经有了，但 RLS 策略没建 —— 重跑建表脚本里那四条 create policy。';
   else if(/42501|permission denied/i.test(body)) verdict = '表建好了，但 anon 没有这张表的权限 —— 回 SQL Editor 把建表脚本重跑一遍（里面有 GRANT 那两行），跑完再点诊断。';
   else if(/invalid api key|no api key|secret api key required/i.test(body)) verdict = 'key 和这个项目对不上：检查 URL 里那个项目 ID 和 key 是不是同一个项目的。';
   else if(rd.status === 404 || /could not find the table|does not exist/i.test(body)) verdict = '没有 rooms 表：建表脚本没跑，或者跑在别的项目里了。';
