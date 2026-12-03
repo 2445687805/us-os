@@ -898,7 +898,7 @@ function renderHome(){
 
   $('#home').innerHTML =
     '<header class="topbar">' +
-      '<div class="logo"><span class="dot"></span><b>Us.OS</b><span class="ver">v2.3</span></div>' +
+      '<div class="logo"><span class="dot"></span><b>Us.OS</b><span class="ver">v2.4</span></div>' +
       '<div class="top-right">' +
         '<button class="icon-btn sm" data-go="settings" id="cloudDot" aria-label="云同步">☁︎</button>' +
         '<button class="icon-btn sm" data-go="search" aria-label="搜索">🔍</button>' +
@@ -944,7 +944,7 @@ function renderHome(){
     '</section>' +
 
     '<p class="tagline">慢慢记录，<i>♡</i>&nbsp;慢慢爱你</p>' +
-    '<div class="foot">Us.OS v2.3 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · ' +
+    '<div class="foot">Us.OS v2.4 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · ' +
       (syncReady() ? '已连云端' : '数据存在这台设备') + '</div>';
 
   tick();
@@ -2264,10 +2264,11 @@ function syncErrText(status, body){
     msg = String(body || '').slice(0, 80);
   }
   if(status === 401 || status === 403){
-    if(/invalid api key|no api key/i.test(msg)) return '401 key 和这个项目对不上（' + msg + '）';
-    if(/jwt/i.test(msg)) return '401 key 已失效或被轮换（' + msg + '）';
-    if(/row-level security|permission denied/i.test(msg)) return '403 表权限没开，建表 SQL 没跑全（' + msg + '）';
-    return (status === 401 ? '401 ' : '403 ') + (msg || '被拒绝') + ' —— 点「诊断」看详情';
+    if(/secret api key required/i.test(msg)) return '这个地址要 secret key，URL 填错了（应该是 https://xxx.supabase.co）';
+    if(/row-level security|permission denied|42501/i.test(msg)) return '表权限没开：给 anon 授权，重跑建表 SQL 的 GRANT 那两行（' + msg + '）';
+    if(/invalid api key|no api key/i.test(msg)) return 'key 和这个项目对不上（' + msg + '）';
+    if(/jwt/i.test(msg)) return 'key 已失效或被轮换（' + msg + '）';
+    return status + ' ' + (msg || '被拒绝') + ' —— 点「连接诊断」看详情';
   }
   if(status === 404) return '找不到 rooms 表，先把建表 SQL 跑一遍';
   if(status === 400 && /does not exist|relation/i.test(body || '')) return 'rooms 表还没建，先跑建表 SQL';
@@ -2295,39 +2296,40 @@ async function diagSync(){
   var out = ['URL   ' + (syncBase() || '（空）'),
              'KEY   ' + (S.sync.key ? S.sync.key.slice(0, 22) + '… (' + S.sync.key.length + ' 字符, ' + keyKind() + ')' : '（空）'),
              'ROOM  ' + (S.sync.room || '（空）'), ''];
-  var codes = [];
-  async function probe(label, path, opt){
+  var got = {};
+  async function probe(tag, label, path, opt){
     opt = opt || {};
     var h = Object.assign(syncHdrs(), opt.headers || {});
     try{
       var r = await fetch(syncUrl(path), { method: opt.method || 'GET', headers: h, body: opt.body, cache: 'no-store' });
       var t = '';
       try{ t = await r.text(); }catch(e){}
-      codes.push(r.status);
-      out.push((r.ok ? '✓ ' : '✗ ') + label + ' → ' + r.status + (t ? '  ' + t.slice(0, 160) : '（空响应）'));
-      return r.status;
+      got[tag] = { status: r.status, text: t };
+      out.push((r.ok ? '✓ ' : '✗ ') + label + ' → ' + r.status + (t ? '  ' + t.slice(0, 170) : '（空响应）'));
     }catch(e){
-      codes.push(0);
+      got[tag] = { status: 0, text: String((e && e.message) || e) };
       out.push('✗ ' + label + ' → 连不上：' + ((e && e.message) || e));
-      return 0;
     }
   }
-  await probe('项目连通', '');
-  await probe('读 rooms 表', 'rooms?select=id&limit=1');
-  await probe('写测试行', 'rooms', {
+  await probe('read', '读 rooms 表', 'rooms?select=id&limit=1');
+  await probe('write', '写一行测试', 'rooms', {
     method: 'POST',
     body: JSON.stringify([{ id: '__diag__', payload: { at: Date.now() }, updated_at: new Date().toISOString() }]),
     headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' }
   });
-  await probe('清理测试行', 'rooms?id=eq.__diag__', { method: 'DELETE' });
+  await probe('del', '删掉测试行', 'rooms?id=eq.__diag__', { method: 'DELETE' });
 
+  var rd = got.read || { status: 0, text: '' };
+  var body = String(rd.text || '');
   var verdict;
-  if(codes[0] === 0) verdict = '根本连不上：URL 写错了，或者手机网络挡了。';
-  else if(codes[0] === 401 || codes[0] === 403) verdict = 'key 通不过这个项目：多半是 key 和 URL 不是同一个项目，或者复制时少了字符。';
-  else if(codes[1] === 404) verdict = '连上了，但没有 rooms 表：回 SQL Editor 把建表脚本整段跑一遍。';
-  else if(codes[1] === 401 || codes[1] === 403) verdict = '表在，但读不了：RLS 策略没建，重跑建表 SQL（里面有 select/insert/update 三条策略）。';
-  else if(codes[2] >= 400) verdict = '读得到、写不进去：缺 insert 策略，重跑建表 SQL。';
-  else verdict = '三项都通了，配置没问题。如果页面还报错，刷新一下再试。';
+  if(rd.status === 0) verdict = '根本连不上：URL 写错了，或者手机网络挡了。';
+  else if(/42501|permission denied/i.test(body)) verdict = '表建好了，但 anon 没有这张表的权限 —— 回 SQL Editor 把建表脚本重跑一遍（里面有 GRANT 那两行），跑完再点诊断。';
+  else if(/invalid api key|no api key|secret api key required/i.test(body)) verdict = 'key 和这个项目对不上：检查 URL 里那个项目 ID 和 key 是不是同一个项目的。';
+  else if(rd.status === 404 || /could not find the table|does not exist/i.test(body)) verdict = '没有 rooms 表：建表脚本没跑，或者跑在别的项目里了。';
+  else if(rd.status >= 400) verdict = '读表被拒（' + rd.status + '）：' + body.slice(0, 90);
+  else if(got.write && got.write.status >= 400) verdict = '读得到、写不进去：缺 insert 权限或策略，重跑建表脚本。';
+  else if(got.del && got.del.status >= 400) verdict = '读写都正常，只是删不掉测试行（不影响使用，可以手动去表里删 __diag__）。';
+  else verdict = '三项全通，配置没问题。回去点「连接并同步」就行。';
 
   out.push('', '结论：' + verdict);
   return out.join('\n');
