@@ -568,7 +568,7 @@ function defaults(){
     theme: 'rose',
     needs: [], annis: [], beats: [], capsules: [],
     photos: [], dishes: [], ledger: [], habits: [],
-    sync: { url: '', key: '', room: '', on: false, state: 'off', at: 0, msg: '' },
+    sync: { url: '', key: '', room: '', on: false, state: 'off', at: 0, msg: '', rt: 'off' },
     settingsAt: 0, ih: {}, tomb: {}, ui: { album: false },
     wheels: [
       { id: 'w1', name: '今晚吃什么', opts: ['火锅', '烤肉', '日料', '炒菜', '面条', '点外卖'] },
@@ -655,6 +655,7 @@ var S;
 
 function save(){
   try{ touchItems(Date.now()); }catch(e){}
+  try{ if(S.sync) S.sync.actAt = Date.now(); }catch(e){}
   var ok = lsWrite(KEY, S);
   if(!ok) toast('本地存储写不进去了，先导出备份、再删几张照片吧');
   try{ scheduleSync(); }catch(e){}
@@ -898,7 +899,7 @@ function renderHome(){
 
   $('#home').innerHTML =
     '<header class="topbar">' +
-      '<div class="logo"><span class="dot"></span><b>Us.OS</b><span class="ver">v2.5</span></div>' +
+      '<div class="logo"><span class="dot"></span><b>Us.OS</b><span class="ver">v3.0</span></div>' +
       '<div class="top-right">' +
         '<button class="icon-btn sm" data-go="settings" id="cloudDot" aria-label="云同步">☁︎</button>' +
         '<button class="icon-btn sm" data-go="search" aria-label="搜索">🔍</button>' +
@@ -944,7 +945,7 @@ function renderHome(){
     '</section>' +
 
     '<p class="tagline">慢慢记录，<i>♡</i>&nbsp;慢慢爱你</p>' +
-    '<div class="foot">Us.OS v2.5 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · ' +
+    '<div class="foot">Us.OS v3.0 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · ' +
       (syncReady() ? '已连云端' : '数据存在这台设备') + '</div>';
 
   tick();
@@ -2503,11 +2504,13 @@ async function syncNow(manual){
       await syncPush(payload);
     }
     S.sync.state = 'ok'; S.sync.at = Date.now(); S.sync.msg = '';
+    if(changedLocal){ S.sync.via = 'poll'; S.sync.chgAt = Date.now(); }
     lsWrite(KEY, S);
-    if(changedLocal){
+    if(changedLocal && !busyTyping()){
       renderHome();
       if(ui.app) paint();
     }
+    if(!rt.ws) rtConnect();
     if(manual) toast('已同步 ♡');
   }catch(e){
     S.sync.state = 'error';
@@ -2530,10 +2533,11 @@ async function syncNow(manual){
 function scheduleSync(){
   if(!syncReady() || syncSuppress) return;
   clearTimeout(syncTimer);
-  syncTimer = setTimeout(function(){ syncNow(); }, 1200);
+  syncTimer = setTimeout(function(){ syncNow(); }, 400);
 }
 
 function renderSyncUI(){
+  var live = !!(S.sync && S.sync.rt === 'on');
   var dot = $('#cloudDot');
   if(dot){
     var st = (S.sync && S.sync.state) || 'off';
@@ -2541,14 +2545,16 @@ function renderSyncUI(){
     dot.style.color = st === 'error' ? 'var(--danger)' :
       st === 'ok' ? 'var(--mint)' : st === 'syncing' ? 'var(--gold)' : 'var(--ink3)';
     dot.title = st === 'error' ? '同步出错了：' + (S.sync.msg || '') :
-      st === 'ok' ? '已同步 · ' + new Date(S.sync.at || Date.now()).toLocaleTimeString().slice(0, 5) :
+      st === 'ok' ? (live ? '实时同步中' : '已同步 · ' + new Date(S.sync.at || Date.now()).toLocaleTimeString().slice(0, 5)) :
       st === 'syncing' ? '正在同步…' : '未开启云同步';
   }
   var box = $('#syncStat');
   if(box){
     var st2 = (S.sync && S.sync.state) || 'off';
     box.innerHTML = st2 === 'off' ? '<span class="tag t-other">未开启</span>'
-      : st2 === 'ok' ? '<span class="tag t-daily">已同步 ' + new Date(S.sync.at).toLocaleTimeString().slice(0, 5) + '</span>'
+      : st2 === 'ok' ? (live
+          ? '<span class="tag t-daily">实时同步中</span>'
+          : '<span class="tag t-daily">已同步 ' + new Date(S.sync.at).toLocaleTimeString().slice(0, 5) + '</span>')
       : st2 === 'syncing' ? '<span class="tag t-food">同步中…</span>'
       : '<span class="tag t-buy">出错：' + esc(S.sync.msg || '') + '</span>';
   }
@@ -2592,7 +2598,9 @@ function randRoom(){
 }
 
 function primeSyncState(){
-  S.sync = S.sync || { url: '', key: '', room: '', on: false, state: 'off', at: 0, msg: '' };
+  S.sync = S.sync || { url: '', key: '', room: '', on: false, state: 'off', at: 0, msg: '', rt: 'off' };
+  if(!S.sync.rt) S.sync.rt = 'off';
+  S.sync.rt = 'off';   /* 实时连接是会话状态，刷新后要重连 */
   S.ih = S.ih || {}; S.tomb = S.tomb || {}; S.ui = S.ui || { album: false };
   SYNC_MODS.forEach(function(mod){
     S[mod] = S[mod] || [];
@@ -2608,16 +2616,133 @@ function primeSyncState(){
   S.ih.settings = JSON.stringify([S.names, S.avatar, S.since, S.status, S.theme]);
 }
 
+/* ================= 实时通道（Supabase Realtime） =================
+   WebSocket 订阅 rooms 这一行，谁改了我立刻收到，不用等轮询。
+   连不上就静默降级成轮询，不影响使用。
+*/
+var rt = { ws: null, ref: 0, hb: null, retry: 0, ok: false, t: null };
+var pollTimer = null;
+
+function rtUrl(){
+  return syncBase().replace(/^http/, 'ws') + '/realtime/v1/websocket?apikey=' +
+    encodeURIComponent(S.sync.key) + '&vsn=1.0.0';
+}
+function rtSend(event, topic, payload){
+  if(!rt.ws || rt.ws.readyState !== 1) return;
+  var msg = { topic: topic, event: event, payload: payload || {}, ref: String(++rt.ref) };
+  if(topic !== 'phoenix') msg.join_ref = rt.joinRef;
+  try{ rt.ws.send(JSON.stringify(msg)); }catch(e){}
+}
+function rtConnect(){
+  if(!syncReady() || rt.ws) return;
+  clearTimeout(rt.t);
+  var ws;
+  try{ ws = new WebSocket(rtUrl()); }catch(e){ rtLater(); return; }
+  rt.ws = ws;
+  ws.onopen = function(){
+    rt.joinRef = String(++rt.ref);
+    try{
+      ws.send(JSON.stringify({
+        topic: 'realtime:public:rooms',
+        event: 'phx_join',
+        payload: { config: { postgres_changes: [
+          { event: '*', schema: 'public', table: 'rooms', filter: 'id=eq.' + S.sync.room }
+        ] } },
+        ref: rt.joinRef,
+        join_ref: rt.joinRef
+      }));
+    }catch(e){}
+    clearInterval(rt.hb);
+    rt.hb = setInterval(function(){ rtSend('heartbeat', 'phoenix', {}); }, 25000);
+  };
+  ws.onmessage = function(ev){
+    var m; try{ m = JSON.parse(ev.data); }catch(e){ return; }
+    if(m.event === 'phx_reply'){
+      if(m.payload && m.payload.status === 'ok'){
+        rt.ok = true; rt.retry = 0; S.sync.rt = 'on'; renderSyncUI();
+      }else{
+        rt.ok = false; S.sync.rt = 'err'; renderSyncUI(); rtDrop();
+      }
+      return;
+    }
+    if(m.event === 'postgres_changes'){
+      var d = m.payload && m.payload.data;
+      if(!d || d.type === 'DELETE') return;
+      var rec = d.record;
+      if(rec && rec.payload){ applyRemote(rec.payload, 'rt'); }
+      else { syncNow(); }
+    }
+    if(m.event === 'system' && m.payload && /error|closed/i.test(String(m.payload.status || ''))) rtDrop();
+  };
+  ws.onerror = function(){ try{ ws.close(); }catch(e){} };
+  ws.onclose = function(){
+    if(rt.ws === ws) rt.ws = null;
+    clearInterval(rt.hb); rt.hb = null;
+    if(S.sync.rt === 'on'){ S.sync.rt = 'off'; renderSyncUI(); }
+    rt.ok = false;
+    rtLater();
+  };
+}
+function rtDrop(){
+  clearInterval(rt.hb); rt.hb = null;
+  var w = rt.ws; rt.ws = null; rt.ok = false;
+  if(S.sync) S.sync.rt = 'off';
+  renderSyncUI();
+  try{ if(w) w.close(); }catch(e){}
+}
+function rtLater(){
+  clearTimeout(rt.t);
+  var d = Math.min(60000, 2000 * Math.pow(1.7, Math.min(rt.retry++, 6)));
+  rt.t = setTimeout(rtConnect, d);
+}
+function rtStop(){
+  clearTimeout(rt.t); clearInterval(rt.hb); rt.hb = null;
+  var w = rt.ws; rt.ws = null; rt.ok = false;
+  if(S.sync) S.sync.rt = 'off';
+  try{ if(w) w.close(); }catch(e){}
+}
+
+/* 正在填表时不重绘，免得把输入框清掉 */
+function busyTyping(){
+  var a = document.activeElement;
+  return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest && a.closest('#sheet'));
+}
+
+/* 实时收到的一整份记录，直接合并，不用再发一次请求 */
+function applyRemote(payload, via){
+  var changed = mergePayload(payload);
+  S.sync.state = 'ok'; S.sync.at = Date.now(); S.sync.via = via || 'rt';
+  if(via === 'rt') S.sync.rtAt = Date.now();
+  lsWrite(KEY, S);
+  if(changed && !busyTyping()){
+    try{ renderHome(); }catch(e){}
+    if(ui.app && ui.app !== 'settings') paint();
+  }
+  renderSyncUI();
+}
+
+function pollDelay(){
+  if(rt.ok) return 30000;                                  // 实时在线，轮询只做兜底
+  var now = Date.now();
+  var recent = (now - (S.sync.actAt || 0) < 120000) || (now - (S.sync.chgAt || 0) < 120000);
+  return recent ? 3000 : 6000;                             // 刚操作过 3 秒一拉，闲着 6 秒
+}
+
 function startSyncPoll(){
   if(startSyncPoll.done) return;
   startSyncPoll.done = true;
-  setInterval(function(){
-    if(syncReady() && document.visibilityState === 'visible') syncNow();
-  }, 20000);
+  (function loop(){
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(function(){
+      if(syncReady() && document.visibilityState === 'visible') syncNow();
+      loop();
+    }, pollDelay());
+  })();
   document.addEventListener('visibilitychange', function(){
     if(document.visibilityState === 'visible' && syncReady()) syncNow();
   });
   window.addEventListener('online', function(){ if(syncReady()) syncNow(); });
+  window.addEventListener('offline', function(){ S.sync.state = 'offline'; renderSyncUI(); });
 }
 
 /* ================= 搜索 ================= */
@@ -2991,6 +3116,7 @@ App.settings = {
       S.sync.url = url; S.sync.key = key; S.sync.room = room;
       S.sync.on = true; S.sync.state = 'syncing';
       save(); renderSyncUI();
+      rtConnect();
       syncNow(true).then(function(){ if(ui.app === 'settings') paint(); });
     });
     $('#syNow', root).addEventListener('click', function(){ syncNow(true); });
@@ -3022,6 +3148,7 @@ App.settings = {
     if(off) off.addEventListener('click', function(){
       ask('断开云同步', '只是不再和云端同步，本机记录都还在，随时可以再连回来。', '断开', function(){
         S.sync.on = false; S.sync.state = 'off'; S.sync.msg = '';
+        try{ rtStop(); }catch(e){}
         save(); paint(); toast('已断开云同步');
       });
     });
@@ -3071,6 +3198,7 @@ App.releases = {
 applyTheme();
 primeSyncState();
 startSyncPoll();
+if(syncReady()) rtConnect();
 
 /* 邀请链接：#join=base64 */
 (function joinRoom(){
