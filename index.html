@@ -898,7 +898,7 @@ function renderHome(){
 
   $('#home').innerHTML =
     '<header class="topbar">' +
-      '<div class="logo"><span class="dot"></span><b>Us.OS</b><span class="ver">v2.2</span></div>' +
+      '<div class="logo"><span class="dot"></span><b>Us.OS</b><span class="ver">v2.3</span></div>' +
       '<div class="top-right">' +
         '<button class="icon-btn sm" data-go="settings" id="cloudDot" aria-label="云同步">☁︎</button>' +
         '<button class="icon-btn sm" data-go="search" aria-label="搜索">🔍</button>' +
@@ -944,7 +944,7 @@ function renderHome(){
     '</section>' +
 
     '<p class="tagline">慢慢记录，<i>♡</i>&nbsp;慢慢爱你</p>' +
-    '<div class="foot">Us.OS v2.2 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · ' +
+    '<div class="foot">Us.OS v2.3 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · ' +
       (syncReady() ? '已连云端' : '数据存在这台设备') + '</div>';
 
   tick();
@@ -2231,7 +2231,7 @@ App.habits = {
    · 合并是收敛的：两边都推，最终内容一致
 */
 var SYNC_MODS = ['needs', 'annis', 'beats', 'capsules', 'dishes', 'ledger', 'habits'];
-var syncTimer = null, syncInFlight = false, syncQueued = false, syncSuppress = false;
+var syncTimer = null, syncInFlight = false, syncQueued = false, syncSuppress = false, syncWaiters = [];
 
 function syncReady(){
   var c = S.sync || {};
@@ -2256,10 +2256,81 @@ function normUrl(u){
 }
 
 function syncErrText(status, body){
-  if(status === 401 || status === 403) return 'key 不对，或被当成 secret key 拒绝了（' + status + '）';
+  var msg = '';
+  try{
+    var j = JSON.parse(body || '{}');
+    msg = j.message || j.error_description || j.hint || j.details || '';
+  }catch(e){
+    msg = String(body || '').slice(0, 80);
+  }
+  if(status === 401 || status === 403){
+    if(/invalid api key|no api key/i.test(msg)) return '401 key 和这个项目对不上（' + msg + '）';
+    if(/jwt/i.test(msg)) return '401 key 已失效或被轮换（' + msg + '）';
+    if(/row-level security|permission denied/i.test(msg)) return '403 表权限没开，建表 SQL 没跑全（' + msg + '）';
+    return (status === 401 ? '401 ' : '403 ') + (msg || '被拒绝') + ' —— 点「诊断」看详情';
+  }
   if(status === 404) return '找不到 rooms 表，先把建表 SQL 跑一遍';
   if(status === 400 && /does not exist|relation/i.test(body || '')) return 'rooms 表还没建，先跑建表 SQL';
-  return 'HTTP ' + status + ' ' + String(body || '').slice(0, 80);
+  return 'HTTP ' + status + ' ' + msg;
+}
+
+/* 键值体检：判断手上这把到底是什么 */
+function keyKind(){
+  var k = S.sync.key || '';
+  if(/^sb_publishable_/.test(k)) return 'publishable（对）';
+  if(/^sb_secret_/.test(k)) return 'secret（不能放前端）';
+  if(/^eyJ/.test(k)){
+    try{
+      var raw = k.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      var p = JSON.parse(decodeURIComponent(escape(atob(raw))));
+      var ex = p.exp && p.exp * 1000 < Date.now() ? '，已过期' : '';
+      return 'JWT，role=' + (p.role || '?') + ex;
+    }catch(e){ return 'JWT（解不开，可能没复制全）'; }
+  }
+  return '认不出来（长度 ' + k.length + '）';
+}
+
+/* 逐层探一遍，把真实原因摊开 */
+async function diagSync(){
+  var out = ['URL   ' + (syncBase() || '（空）'),
+             'KEY   ' + (S.sync.key ? S.sync.key.slice(0, 22) + '… (' + S.sync.key.length + ' 字符, ' + keyKind() + ')' : '（空）'),
+             'ROOM  ' + (S.sync.room || '（空）'), ''];
+  var codes = [];
+  async function probe(label, path, opt){
+    opt = opt || {};
+    var h = Object.assign(syncHdrs(), opt.headers || {});
+    try{
+      var r = await fetch(syncUrl(path), { method: opt.method || 'GET', headers: h, body: opt.body, cache: 'no-store' });
+      var t = '';
+      try{ t = await r.text(); }catch(e){}
+      codes.push(r.status);
+      out.push((r.ok ? '✓ ' : '✗ ') + label + ' → ' + r.status + (t ? '  ' + t.slice(0, 160) : '（空响应）'));
+      return r.status;
+    }catch(e){
+      codes.push(0);
+      out.push('✗ ' + label + ' → 连不上：' + ((e && e.message) || e));
+      return 0;
+    }
+  }
+  await probe('项目连通', '');
+  await probe('读 rooms 表', 'rooms?select=id&limit=1');
+  await probe('写测试行', 'rooms', {
+    method: 'POST',
+    body: JSON.stringify([{ id: '__diag__', payload: { at: Date.now() }, updated_at: new Date().toISOString() }]),
+    headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' }
+  });
+  await probe('清理测试行', 'rooms?id=eq.__diag__', { method: 'DELETE' });
+
+  var verdict;
+  if(codes[0] === 0) verdict = '根本连不上：URL 写错了，或者手机网络挡了。';
+  else if(codes[0] === 401 || codes[0] === 403) verdict = 'key 通不过这个项目：多半是 key 和 URL 不是同一个项目，或者复制时少了字符。';
+  else if(codes[1] === 404) verdict = '连上了，但没有 rooms 表：回 SQL Editor 把建表脚本整段跑一遍。';
+  else if(codes[1] === 401 || codes[1] === 403) verdict = '表在，但读不了：RLS 策略没建，重跑建表 SQL（里面有 select/insert/update 三条策略）。';
+  else if(codes[2] >= 400) verdict = '读得到、写不进去：缺 insert 策略，重跑建表 SQL。';
+  else verdict = '三项都通了，配置没问题。如果页面还报错，刷新一下再试。';
+
+  out.push('', '结论：' + verdict);
+  return out.join('\n');
 }
 
 function stableHash(it){
@@ -2404,9 +2475,20 @@ async function syncPush(payload){
   }
 }
 
+function friendlyErr(e){
+  var m = String((e && e.message) || e);
+  if(/failed to fetch|networkerror|load failed|network request failed/i.test(m)){
+    return '连不上 ' + (syncBase() || '服务器') + '，检查 URL 有没有写错、手机网络通不通';
+  }
+  return m;
+}
+
 async function syncNow(manual){
   if(!syncReady()){ if(manual) toast('先在设置里填好云同步的三项信息'); return; }
-  if(syncInFlight){ syncQueued = true; return; }
+  if(syncInFlight){
+    syncQueued = true;
+    return new Promise(function(res){ syncWaiters.push(res); });
+  }
   syncInFlight = true;
   S.sync.state = 'syncing'; renderSyncUI();
   try{
@@ -2425,12 +2507,19 @@ async function syncNow(manual){
     if(manual) toast('已同步 ♡');
   }catch(e){
     S.sync.state = 'error';
-    S.sync.msg = String((e && e.message) || e).slice(0, 120);
+    S.sync.msg = friendlyErr(e).slice(0, 140);
     if(manual) toast('同步失败：' + S.sync.msg);
   }finally{
     syncInFlight = false;
     renderSyncUI();
-    if(syncQueued){ syncQueued = false; setTimeout(function(){ syncNow(); }, 600); }
+    if(syncQueued){
+      syncQueued = false;
+      setTimeout(function(){ syncNow(); }, 500);
+      return;
+    }
+    var waiters = syncWaiters;
+    syncWaiters = [];
+    waiters.forEach(function(r){ try{ r(); }catch(e){} });
   }
 }
 
@@ -2810,6 +2899,7 @@ App.settings = {
           '<button class="btn" id="syConnect">' + (syncReady() ? '重新连接' : '连接并同步') + '</button>' +
           '<button class="btn ghost" id="syNow">立即同步</button>' +
         '</div>' +
+        '<button class="btn ghost block" id="syDiag" style="margin-top:8px">🩺 连接诊断</button>' +
         '<button class="btn ghost block" id="syInvite" style="margin-top:8px">🔗 复制邀请链接</button>' +
         (syncReady() ? '<button class="btn ghost block" id="syOff" style="margin-top:8px;color:var(--danger)">断开云同步</button>' : '') +
         '<p class="hint" style="margin-top:10px">找不到这两个值？打开项目后点右上角 <b>Connect</b>，弹窗里就有 Project URL 和 key；也可以 Settings → API Keys → Publishable key。' +
@@ -2900,6 +2990,29 @@ App.settings = {
       syncNow(true).then(function(){ if(ui.app === 'settings') paint(); });
     });
     $('#syNow', root).addEventListener('click', function(){ syncNow(true); });
+    $('#syDiag', root).addEventListener('click', function(){
+      var u = $('#syUrl', root).value, k = $('#syKey', root).value.trim(), r0 = $('#syRoom', root).value.trim();
+      if(u) S.sync.url = normUrl(u);
+      if(k) S.sync.key = k;
+      if(r0) S.sync.room = r0;
+      toast('体检中…');
+      diagSync().then(function(txt){
+        openSheet('连接诊断',
+          '<pre style="white-space:pre-wrap;word-break:break-all;font-size:11px;line-height:1.65;' +
+          'max-height:50vh;overflow:auto;background:rgba(0,0,0,.035);padding:11px;border-radius:12px">' + esc(txt) + '</pre>' +
+          '<button class="btn ghost block" id="dgCopy" style="margin-top:10px">复制诊断结果</button>' +
+          '<p class="hint" style="margin-top:10px">把这段截图或复制发我，一眼就能看出问题在哪。</p>',
+          function(r2){
+            r2.onclick = function(e){
+              if(e.target && e.target.id === 'dgCopy'){
+                var t = r2.querySelector('pre').innerText;
+                try{ navigator.clipboard.writeText(t); }catch(err){}
+                toast('已复制');
+              }
+            };
+          });
+      });
+    });
     $('#syInvite', root).addEventListener('click', function(){ copyInvite(); });
     var off = $('#syOff', root);
     if(off) off.addEventListener('click', function(){
@@ -2992,7 +3105,7 @@ document.addEventListener('keydown', function(e){
 })();
 
 /* 供调试 */
-window.UsOS = { S: S, save: save, openApp: openApp, syncNow: function(m){ return syncNow(m); }, syncReady: syncReady, payload: localPayload };
+window.UsOS = { S: S, save: save, openApp: openApp, syncNow: function(m){ return syncNow(m); }, syncReady: syncReady, payload: localPayload, diag: diagSync };
 
 })();
 </script>
