@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="Us.OS · 只属于我们俩的小星球">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.92em' font-size='88'>🐶</text></svg>">
-<title>Us.OS v4.3 · 我们的角落</title>
+<title>Us.OS v4.4 · 我们的角落</title>
 <style>
 /* ============ 设计变量 ============ */
 :root{
@@ -1191,7 +1191,7 @@ function renderHome(){
 
   $('#home').innerHTML =
     '<header class="topbar">' +
-      '<div class="logo"><span class="dogface"></span><b>Us.OS</b><span class="ver">v4.3</span></div>' +
+      '<div class="logo"><span class="dogface"></span><b>Us.OS</b><span class="ver">v4.4</span></div>' +
       '<div class="top-right">' +
         '<button class="icon-btn sm" data-go="settings" id="cloudDot" aria-label="云同步">☁︎</button>' +
         '<button class="icon-btn sm" data-go="search" aria-label="搜索">🔍</button>' +
@@ -1245,7 +1245,7 @@ function renderHome(){
 
     '<div class="home-dog"><span class="pic"></span></div>' +
     '<p class="tagline">慢慢记录，<i>♡</i>&nbsp;慢慢爱你</p>' +
-    '<div class="foot">Us.OS v4.3 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · ' +
+    '<div class="foot">Us.OS v4.4 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · ' +
       (syncReady() ? '已连云端' : '数据存在这台设备') + '</div>';
 
   tick();
@@ -3148,23 +3148,25 @@ function startSyncPoll(){
 
       /* 台阶组 */
       if(r < 0.26 && d > 12){
-        var run = 150 + Math.random() * 90;
-        addGround(genX, run + 210);
-        var s1 = genX + 40, w1 = 96 + Math.random() * 44;
+        /* 一级台够长：落地后还有 180px 助跑；二级台紧跟其后，站上去就能跳 */
+        var s1 = genX + 74, w1 = 240 + Math.random() * 50;
+        var s2 = s1 + w1 + 26, w2 = 180 + Math.random() * 40;
+        var has2 = Math.random() < .68;
+        var span = (has2 ? s2 + w2 : s1 + w1) - genX + 130;
+        addGround(genX, span);
         addPlat(s1, w1, 66);
-        coinLine(s1 + 16, 3, gy() - 96, 16);
-        if(Math.random() < .62){
-          var s2 = s1 + w1 + 26, w2 = 84 + Math.random() * 40;
-          addPlat(s2, w2, 126);
-          coinLine(s2 + 14, 3, gy() - 156, 14);
+        coinLine(s1 + 56, 4, gy() - 96, 16);
+        if(has2){
+          addPlat(s2, w2, 116);
+          coinLine(s2 - 26, 5, gy() - 152, 18);
         }
-        genX += run + 210;
+        genX += span;
         continue;
       }
 
       /* 坑 */
       if(r < 0.56 && d > 8){
-        var gap = 62 + Math.min(52, d * .30) + Math.random() * 22;
+        var gap = 54 + Math.random() * 22;
         genX += gap;
         if(Math.random() < .55){ addPlat(genX - gap - 26, 58, 62); addCoin(genX - gap - 12, gy() - 92); }
         coinLine(genX - gap * .5 - 40, 3, gy() - 74, 26);
@@ -3293,7 +3295,7 @@ function startSyncPoll(){
 
   function update(dt){
     if(state !== 'run') return;
-    speed = BASE + Math.min(150, dist * .52);
+    speed = BASE;   /* 全程匀速，不加速 */
     P.wx += speed * dt;
     timeRun += dt;
     camX = P.wx - 84;
@@ -3361,7 +3363,7 @@ function startSyncPoll(){
       }
       mo.ph += dt * 3.2;
       var my = mo.t === 1 ? mo.y + Math.sin(mo.ph) * 12 : gy() - mo.h;
-      var mx = mo.x - speed * 0;
+      var mx = mo.x;
       if(inv <= 0){
         var phw = P.duck ? 32 : 26, phh = P.duck ? 17 : 29;
         if(Math.abs(mx - P.wx) < (mo.w + phw) / 2 - 3 &&
@@ -3764,7 +3766,7 @@ function startSyncPoll(){
       hud(); hudNumbers();
     },
     stop: function(){ cancelAnimationFrame(raf); raf = 0; cv = null; },
-    debug: function(){ return { state: state, dist: dist, coins: coins, lives: lives, px: P.wx, py: P.y, onG: P.onG, solids: solids.length, mobs: mobs.length, segs: solids.filter(function(s){return s.t===0;}).length }; },
+    debug: function(){ return { state: state, dist: dist, coins: coins, lives: lives, px: P.wx, py: P.y, onG: P.onG, spd: speed, solids: solids.length, mobs: mobs.length, segs: solids.filter(function(s){return s.t===0;}).length }; },
     world: function(){ return { solids: solids, coins: coinsA, mobs: mobs, bars: bars,
       camX: camX, W: W, H: H, groundY: groundY, px: P.wx, py: P.y }; },
     input: function(kind, on){ if(kind === 'jump'){ on ? doJump() : (jumpBuf = 0); } else setDuck(!!on); },
@@ -3942,7 +3944,7 @@ App.more = {
         '<span style="color:var(--ink3);font-size:16px">›</span></button>';
     }).join('') + '</div>' +
     '<div class="more-dog"><div class="pic"></div><p>都记在这儿了，慢慢来 ♡</p></div>' +
-    '<p class="hint" style="text-align:center;margin-top:6px">Us.OS v4.3 · 数据只在这台设备</p>';
+    '<p class="hint" style="text-align:center;margin-top:6px">Us.OS v4.4 · 数据只在这台设备</p>';
   },
   mount: function(root){
     root.onclick = function(e){
@@ -4141,7 +4143,7 @@ App.settings = {
 
       '<div class="sec">关于</div>' +
       '<div class="card">' +
-        '<div class="set-row"><div class="sl"><b>Us.OS v4.3</b><span>我们的角落 · 能玩版</span></div>' +
+        '<div class="set-row"><div class="sl"><b>Us.OS v4.4</b><span>我们的角落 · 能玩版</span></div>' +
           '<button class="btn sm ghost" data-go="releases">更新说明</button></div>' +
         '<div class="set-row"><div class="sl"><b>数据存在哪</b><span>这台设备的浏览器本地，不上传服务器</span></div></div>' +
         '<div class="set-row"><div class="sl"><b>注意事项</b><span>清浏览器缓存 / 换设备前，记得先导出备份</span></div></div>' +
@@ -4275,6 +4277,10 @@ App.releases = {
       ['改进', '删掉境外字体依赖，断网也能正常显示'],
       ['改进', '底部导航改为真实入口，触控区域放大到 40px 以上']
     ];
+    var v44 = [
+      ['改进', '全程匀速，从头到尾都是起跑那个速度，不会越跑越快'],
+      ['改进', '两级台阶之间拉开空当，跳上第一级站稳了还能接着跳第二级']
+    ];
     var v43 = [
       ['改进', '跳跃高度收到 1.5 个台阶，跳坑刚刚好，不会飞太高'],
       ['改进', '空中按下蹲会立刻落下来，不用等飘完'],
@@ -4296,6 +4302,19 @@ App.releases = {
       ['改进', '浏览器标签页换成小狗图标']
     ];
     return '<div class="card" style="margin-bottom:12px">' +
+        '<div style="display:flex;align-items:center;gap:9px;margin-bottom:6px">' +
+          '<span style="font-size:20px">🎚</span>' +
+          '<div><h3 style="font-size:15px;color:var(--strong)">v4.4 · 匀速与台阶</h3>' +
+          '<p class="hint" style="margin:0">速度不再变，台阶好跳了</p></div>' +
+        '</div>' +
+      v44.map(function(x){
+        return '<div class="row" style="align-items:flex-start">' +
+          '<span class="tag t-daily" style="margin-top:2px">' + x[0] + '</span>' +
+          '<div class="row-main"><div class="row-sub" style="margin-top:0;font-size:12.5px;color:var(--ink2)">' + esc(x[1]) + '</div></div>' +
+        '</div>';
+      }).join('') +
+      '</div>' +
+      '<div class="card" style="margin-bottom:12px">' +
         '<div style="display:flex;align-items:center;gap:9px;margin-bottom:6px">' +
           '<span style="font-size:20px">🛠</span>' +
           '<div><h3 style="font-size:15px;color:var(--strong)">v4.3 · 手感调整</h3>' +
