@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="Us.OS · 只属于我们俩的小星球">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.92em' font-size='88'>🐶</text></svg>">
-<title>Us.OS v4.4 · 我们的角落</title>
+<title>Us.OS v4.5 · 我们的角落</title>
 <style>
 /* ============ 设计变量 ============ */
 :root{
@@ -705,6 +705,38 @@ html[data-skin="night"] .g-card{background:#1b1338;border-color:rgba(255,255,255
 .g-tip{font-size:10.5px!important;color:var(--ink3);margin-top:8px;line-height:1.8!important}
 .g-card .btn{margin-top:14px}
 
+/* ---------- 首页「小狗快跑」入口 ---------- */
+.play-card{
+  display:flex;align-items:center;gap:10px;width:100%;margin:13px 0 2px;padding:13px 15px;
+  border:0;border-radius:22px;cursor:pointer;text-align:left;font-family:inherit;font-size:13px;
+  position:relative;overflow:hidden;color:#4a3f33;-webkit-tap-highlight-color:transparent;
+  background:linear-gradient(120deg,#ffe6c9,#ffd8e3 58%,#e6efcf);
+  box-shadow:0 9px 22px rgba(196,150,120,.20), inset 0 1px 0 rgba(255,255,255,.75);
+  transition:transform .16s ease;
+}
+.play-card:active{transform:scale(.985)}
+.play-card .pc-spark{position:absolute;right:56px;top:-30px;width:130px;height:130px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.75),rgba(255,255,255,0) 70%);z-index:0}
+.play-card .pc-main{flex:1;min-width:0;position:relative;z-index:1}
+.play-card b{display:block;font-size:16.5px;letter-spacing:.4px;color:#3a2f28}
+.play-card .pc-sub{display:block;margin-top:2px;font-size:11.5px;color:rgba(74,63,51,.68)}
+.play-card .pc-best{display:inline-block;margin-top:7px;padding:3px 10px;border-radius:999px;
+  background:rgba(255,255,255,.78);font-size:11px;font-weight:800;color:#9a6a4e}
+.play-card .pc-dog{width:100px;height:72px;flex:0 0 auto;margin:-4px -6px -6px 0;position:relative;z-index:1;
+  background:var(--dog-run) center/contain no-repeat;animation:pcBob 1.8s ease-in-out infinite}
+@keyframes pcBob{0%,100%{transform:translateY(0) rotate(-1.5deg)}50%{transform:translateY(-4px) rotate(1.5deg)}}
+html[data-skin="night"] .play-card{
+  background:linear-gradient(120deg,#2b1f52,#3a2358 58%,#1e2b4a);color:#efe7ff;
+  box-shadow:0 9px 22px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.07);
+}
+html[data-skin="night"] .play-card b{color:#fff}
+html[data-skin="night"] .play-card .pc-sub{color:rgba(239,231,255,.62)}
+html[data-skin="night"] .play-card .pc-best{background:rgba(255,255,255,.12);color:#e9dcff}
+html[data-skin="night"] .play-card .pc-dog{
+  width:88px;height:60px;padding:5px;background-color:rgba(255,255,255,.93);border-radius:20px;
+}
+html[data-skin="night"] .play-card .pc-spark{background:radial-gradient(circle,rgba(255,255,255,.13),rgba(255,255,255,0) 70%)}
+
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001s!important;animation-iteration-count:1!important;
     transition-duration:.001s!important}
@@ -1162,6 +1194,12 @@ function albumOn(){
   return !!(S.ui && S.ui.album) || (S.photos && S.photos.length > 0);
 }
 
+function gameBestText(){
+  var b = 0;
+  try{ b = parseFloat(localStorage.getItem('usos.game.best')) || 0; }catch(e){}
+  return b > 0 ? '最好 ' + b.toFixed(0) + ' 米' : '还没跑过 · 点我开跑';
+}
+
 function renderHome(){
   var d = dayIncl(S.since);
   var pend = S.needs.filter(function(n){ return !n.done; }).length;
@@ -1191,7 +1229,7 @@ function renderHome(){
 
   $('#home').innerHTML =
     '<header class="topbar">' +
-      '<div class="logo"><span class="dogface"></span><b>Us.OS</b><span class="ver">v4.4</span></div>' +
+      '<div class="logo"><span class="dogface"></span><b>Us.OS</b><span class="ver">v4.5</span></div>' +
       '<div class="top-right">' +
         '<button class="icon-btn sm" data-go="settings" id="cloudDot" aria-label="云同步">☁︎</button>' +
         '<button class="icon-btn sm" data-go="search" aria-label="搜索">🔍</button>' +
@@ -1227,6 +1265,16 @@ function renderHome(){
       '<button class="stat sky" data-go="habits"><b>' + hDone + '/' + hAll + '</b><span>今日日课</span></button>' +
     '</div>' +
 
+    '<button class="play-card" data-go="game" aria-label="小狗快跑">' +
+      '<span class="pc-spark"></span>' +
+      '<span class="pc-main">' +
+        '<b>小狗快跑</b>' +
+        '<span class="pc-sub">跳一跳、蹲一蹲，躲怪物吃金币</span>' +
+        '<span class="pc-best">' + gameBestText() + '</span>' +
+      '</span>' +
+      '<span class="pc-dog"></span>' +
+    '</button>' +
+
     '<div class="sec"><span class="star">✧</span> 点开就能用</div>' +
     '<div class="apps">' + appsHtml + '</div>' +
 
@@ -1245,7 +1293,7 @@ function renderHome(){
 
     '<div class="home-dog"><span class="pic"></span></div>' +
     '<p class="tagline">慢慢记录，<i>♡</i>&nbsp;慢慢爱你</p>' +
-    '<div class="foot">Us.OS v4.4 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · ' +
+    '<div class="foot">Us.OS v4.5 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · ' +
       (syncReady() ? '已连云端' : '数据存在这台设备') + '</div>';
 
   tick();
@@ -3369,7 +3417,14 @@ function startSyncPoll(){
         if(Math.abs(mx - P.wx) < (mo.w + phw) / 2 - 3 &&
            Math.abs((my + mo.h / 2) - (P.y - phh / 2)) < (mo.h + phh) / 2 - 4){
           mo.dead = true;
-          hit();
+          /* 从上面踩下去：不扣命，还会弹一下 */
+          if(P.vy > 20 && (P.y - my) < mo.h * .78){
+            P.vy = -560; P.onG = false;
+            for(var q = 0; q < 8; q++) puff(mx, my + mo.h * .5, 1);
+            beep(720, 980, .1, 'square', .05);
+          } else {
+            hit();
+          }
         }
       }
       if(mo.t === 1) mo.y = gy() - 84 + Math.sin(mo.ph * .6) * 14;
@@ -3944,7 +3999,7 @@ App.more = {
         '<span style="color:var(--ink3);font-size:16px">›</span></button>';
     }).join('') + '</div>' +
     '<div class="more-dog"><div class="pic"></div><p>都记在这儿了，慢慢来 ♡</p></div>' +
-    '<p class="hint" style="text-align:center;margin-top:6px">Us.OS v4.4 · 数据只在这台设备</p>';
+    '<p class="hint" style="text-align:center;margin-top:6px">Us.OS v4.5 · 数据只在这台设备</p>';
   },
   mount: function(root){
     root.onclick = function(e){
@@ -4143,7 +4198,7 @@ App.settings = {
 
       '<div class="sec">关于</div>' +
       '<div class="card">' +
-        '<div class="set-row"><div class="sl"><b>Us.OS v4.4</b><span>我们的角落 · 能玩版</span></div>' +
+        '<div class="set-row"><div class="sl"><b>Us.OS v4.5</b><span>我们的角落 · 能玩版</span></div>' +
           '<button class="btn sm ghost" data-go="releases">更新说明</button></div>' +
         '<div class="set-row"><div class="sl"><b>数据存在哪</b><span>这台设备的浏览器本地，不上传服务器</span></div></div>' +
         '<div class="set-row"><div class="sl"><b>注意事项</b><span>清浏览器缓存 / 换设备前，记得先导出备份</span></div></div>' +
@@ -4277,6 +4332,10 @@ App.releases = {
       ['改进', '删掉境外字体依赖，断网也能正常显示'],
       ['改进', '底部导航改为真实入口，触控区域放大到 40px 以上']
     ];
+    var v45 = [
+      ['新增', '小狗快跑搬到首页了，打开页面就能看到，不用再进「更多」'],
+      ['改进', '从上面踩到怪物不扣命了，会把它踩扁然后弹起来']
+    ];
     var v44 = [
       ['改进', '全程匀速，从头到尾都是起跑那个速度，不会越跑越快'],
       ['改进', '两级台阶之间拉开空当，跳上第一级站稳了还能接着跳第二级']
@@ -4302,6 +4361,19 @@ App.releases = {
       ['改进', '浏览器标签页换成小狗图标']
     ];
     return '<div class="card" style="margin-bottom:12px">' +
+        '<div style="display:flex;align-items:center;gap:9px;margin-bottom:6px">' +
+          '<span style="font-size:20px">🐾</span>' +
+          '<div><h3 style="font-size:15px;color:var(--strong)">v4.5 · 首页开跑</h3>' +
+          '<p class="hint" style="margin:0">游戏挪到首页，踩怪不扣命</p></div>' +
+        '</div>' +
+      v45.map(function(x){
+        return '<div class="row" style="align-items:flex-start">' +
+          '<span class="tag t-daily" style="margin-top:2px">' + x[0] + '</span>' +
+          '<div class="row-main"><div class="row-sub" style="margin-top:0;font-size:12.5px;color:var(--ink2)">' + esc(x[1]) + '</div></div>' +
+        '</div>';
+      }).join('') +
+      '</div>' +
+      '<div class="card" style="margin-bottom:12px">' +
         '<div style="display:flex;align-items:center;gap:9px;margin-bottom:6px">' +
           '<span style="font-size:20px">🎚</span>' +
           '<div><h3 style="font-size:15px;color:var(--strong)">v4.4 · 匀速与台阶</h3>' +
