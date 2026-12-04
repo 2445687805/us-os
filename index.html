@@ -442,6 +442,71 @@ textarea.inp{resize:vertical;min-height:84px;line-height:1.6}
 .foot{text-align:center;font-size:10px;color:var(--ink3);letter-spacing:.16em;padding:10px 0 0}
 .foot::before{content:'♡ ';color:var(--acc2)}
 
+/* ============ 线条小狗 ============ */
+:root{
+  --paw:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffffff'%3E%3Cellipse cx='5.5' cy='9.3' rx='2.1' ry='2.7'/%3E%3Cellipse cx='9.6' cy='6.5' rx='2.2' ry='2.9'/%3E%3Cellipse cx='14.4' cy='6.5' rx='2.2' ry='2.9'/%3E%3Cellipse cx='18.5' cy='9.3' rx='2.1' ry='2.7'/%3E%3Cpath d='M12 12c-3.5 0-6.2 2.5-6.2 5.1 0 1.9 1.7 2.9 3.5 2.4l2.7-.8 2.7.8c1.8.5 3.5-.5 3.5-2.4 0-2.6-2.7-5.1-6.2-5.1z'/%3E%3C/svg%3E");
+  --dog-ink:#382a45;
+}
+/* 背景里散落的小脚印 */
+body::before{content:'';position:fixed;inset:-8%;z-index:0;pointer-events:none;opacity:.042;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cg transform='translate(16 22) rotate(-14) scale(1.08)' fill='%23ffffff'%3E%3Cellipse cx='5.5' cy='9.3' rx='2.1' ry='2.7'/%3E%3Cellipse cx='9.6' cy='6.5' rx='2.2' ry='2.9'/%3E%3Cellipse cx='14.4' cy='6.5' rx='2.2' ry='2.9'/%3E%3Cellipse cx='18.5' cy='9.3' rx='2.1' ry='2.7'/%3E%3Cpath d='M12 12c-3.5 0-6.2 2.5-6.2 5.1 0 1.9 1.7 2.9 3.5 2.4l2.7-.8 2.7.8c1.8.5 3.5-.5 3.5-2.4 0-2.6-2.7-5.1-6.2-5.1z'/%3E%3C/g%3E%3Cg transform='translate(66 68) rotate(15) scale(.8)' fill='%23ffffff'%3E%3Cellipse cx='5.5' cy='9.3' rx='2.1' ry='2.7'/%3E%3Cellipse cx='9.6' cy='6.5' rx='2.2' ry='2.9'/%3E%3Cellipse cx='14.4' cy='6.5' rx='2.2' ry='2.9'/%3E%3Cellipse cx='18.5' cy='9.3' rx='2.1' ry='2.7'/%3E%3Cpath d='M12 12c-3.5 0-6.2 2.5-6.2 5.1 0 1.9 1.7 2.9 3.5 2.4l2.7-.8 2.7.8c1.8.5 3.5-.5 3.5-2.4 0-2.6-2.7-5.1-6.2-5.1z'/%3E%3C/g%3E%3C/svg%3E");background-size:104px 104px;background-repeat:repeat;
+  background-position:0 0;transform:rotate(-7deg)}
+
+.dog{display:block;width:100%;height:auto;color:var(--dog-ink);
+  filter:drop-shadow(0 8px 18px rgba(0,0,0,.3))}
+.dog .tail{transform-box:fill-box;transform-origin:6% 92%;animation:wag 1.9s ease-in-out infinite}
+@keyframes wag{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(10deg)}}
+.dog .eye{transform-box:fill-box;transform-origin:center;animation:blink 5.8s infinite}
+@keyframes blink{0%,93%,100%{transform:scaleY(1)}95.5%{transform:scaleY(.12)}}
+
+/* 顶栏的小狗头 */
+.logo .dog-head{width:20px;height:20px;flex:none;margin-right:1px;
+  filter:drop-shadow(0 2px 7px rgba(0,0,0,.4))}
+
+/* 首页打招呼 */
+.dog-say{display:flex;align-items:flex-end;gap:10px;margin-top:-4px}
+.dog-say .pup{width:76px;flex:none;cursor:pointer;transition:transform .18s;
+  -webkit-tap-highlight-color:transparent}
+.dog-say .pup:hover{transform:translateY(-2px)}
+.dog-say .pup:active{transform:translateY(1px) scale(.96)}
+.dog-say .pup.hop{animation:hop .55s cubic-bezier(.3,1.4,.5,1)}
+@keyframes hop{0%,100%{transform:none}35%{transform:translateY(-9px) rotate(-5deg)}70%{transform:translateY(0) rotate(4deg)}}
+.dog-bubble{position:relative;flex:1;min-width:0;background:rgba(255,255,255,.075);
+  border:1px solid var(--line2);border-radius:14px 14px 14px 5px;
+  padding:9px 12px;font-size:12px;color:var(--ink2);line-height:1.6;letter-spacing:.02em}
+.dog-bubble::before{content:'';position:absolute;left:-5px;bottom:7px;width:9px;height:9px;
+  background:rgba(255,255,255,.075);border-left:1px solid var(--line2);
+  border-bottom:1px solid var(--line2);transform:rotate(45deg);border-radius:0 0 0 2px}
+.dog-bubble b{color:var(--ink);font-weight:500}
+
+/* 应用格：右下角脚印章 */
+.app::after{content:'';position:absolute;right:5px;bottom:5px;width:16px;height:16px;
+  background:var(--paw) center/contain no-repeat;opacity:.14;pointer-events:none;
+  transition:.22s}
+.app:hover::after{opacity:.24;transform:rotate(-14deg)}
+
+/* 按钮：右下角脚印章 */
+.btn{position:relative;overflow:hidden}
+.btn::after{content:'';position:absolute;right:-3px;bottom:-6px;width:30px;height:30px;
+  background:var(--paw) center/contain no-repeat;opacity:.22;pointer-events:none;
+  transform:rotate(-10deg);transition:.24s}
+.btn:hover::after{opacity:.33;transform:rotate(6deg) scale(1.06)}
+.btn:active::after{transform:rotate(16deg) scale(1.16)}
+.btn.ghost::after{opacity:.12}
+.btn.ghost:hover::after{opacity:.22}
+.btn.sm::after{width:24px;height:24px;right:-4px;bottom:-6px}
+.btn.danger::after{opacity:.18}
+
+/* 悬浮按钮 / 提示条 / 分区标题 */
+.fab::after{content:'';position:absolute;right:3px;bottom:3px;width:19px;height:19px;
+  background:var(--paw) center/contain no-repeat;opacity:.3;pointer-events:none}
+#toast::before{content:'';width:15px;height:15px;flex:none;
+  background:var(--paw) center/contain no-repeat;opacity:.5}
+.sec .star{width:12px;height:12px;flex:none;font-size:0;
+  background:var(--paw) center/contain no-repeat;opacity:.42}
+.empty::before{content:'';display:block;width:40px;height:40px;margin:0 auto 10px;
+  background:var(--paw) center/contain no-repeat;opacity:.3}
+
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001s!important;animation-iteration-count:1!important;
     transition-duration:.001s!important}
@@ -477,6 +542,7 @@ textarea.inp{resize:vertical;min-height:84px;line-height:1.6}
 </div>
 
 <div id="toast"><span id="toastTxt"></span><button class="undo" id="toastUndo" hidden>撤销</button></div>
+
 
 <script>
 (function(){
@@ -870,6 +936,62 @@ function albumOn(){
   return !!(S.ui && S.ui.album) || (S.photos && S.photos.length > 0);
 }
 
+/* ================= 线条小狗 ================= */
+var DOG_HEAD_SVG =
+  '<svg class="dog-head" viewBox="0 0 64 64" aria-hidden="true">' +
+    '<ellipse cx="15" cy="30" rx="8.6" ry="14.5" transform="rotate(-16 15 30)" fill="#fffdfa" stroke="currentColor" stroke-width="2.4"/>' +
+    '<ellipse cx="49" cy="30" rx="8.6" ry="14.5" transform="rotate(16 49 30)" fill="#fffdfa" stroke="currentColor" stroke-width="2.4"/>' +
+    '<circle cx="32" cy="30" r="18.5" fill="#fffdfa" stroke="currentColor" stroke-width="2.4"/>' +
+    '<circle class="eye" cx="25" cy="27.5" r="2.5" fill="currentColor"/>' +
+    '<circle class="eye" cx="39" cy="27.5" r="2.5" fill="currentColor"/>' +
+    '<ellipse cx="20.5" cy="35" rx="3.4" ry="2.2" fill="#ff8fab" opacity=".45"/>' +
+    '<ellipse cx="43.5" cy="35" rx="3.4" ry="2.2" fill="#ff8fab" opacity=".45"/>' +
+    '<ellipse cx="32" cy="35.4" rx="3.2" ry="2.5" fill="currentColor"/>' +
+    '<path d="M32 37.9v2.9M32 40.8c-1.6 2.1-4.4 1.7-5.1-.4M32 40.8c1.6 2.1 4.4 1.7 5.1-.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' +
+  '</svg>';
+
+var DOG_SIT_SVG =
+  '<svg class="dog" viewBox="0 0 128 142" aria-hidden="true">' +
+    '<ellipse cx="64" cy="132" rx="26" ry="4.2" fill="#000" opacity=".22"/>' +
+    '<g class="tail"><path d="M86 114c11 8 25 4 26-6 1-7-5-11-10-9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></g>' +
+    '<ellipse cx="30" cy="57" rx="9" ry="23" transform="rotate(-12 30 57)" fill="#fffdfa" stroke="currentColor" stroke-width="2.5"/>' +
+    '<ellipse cx="98" cy="57" rx="9" ry="23" transform="rotate(12 98 57)" fill="#fffdfa" stroke="currentColor" stroke-width="2.5"/>' +
+    '<ellipse cx="64" cy="94" rx="26" ry="23" fill="#fffdfa" stroke="currentColor" stroke-width="2.6"/>' +
+    '<path d="M47 96V114a11 11 0 0 0 11 11h12a11 11 0 0 0 11-11V96" fill="#fffdfa" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>' +
+    '<path d="M64 110V124" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>' +
+    '<circle cx="64" cy="48" r="31" fill="#fffdfa" stroke="currentColor" stroke-width="2.6"/>' +
+    '<circle class="eye" cx="53" cy="45" r="3.4" fill="currentColor"/>' +
+    '<circle class="eye" cx="75" cy="45" r="3.4" fill="currentColor"/>' +
+    '<ellipse cx="45" cy="56" rx="4.4" ry="2.8" fill="#ff8fab" opacity=".42"/>' +
+    '<ellipse cx="83" cy="56" rx="4.4" ry="2.8" fill="#ff8fab" opacity=".42"/>' +
+    '<ellipse cx="64" cy="56.5" rx="4.2" ry="3.2" fill="currentColor"/>' +
+    '<path d="M64 59.7v3.3M64 63c-1.9 2.3-5 1.9-5.8-.5M64 63c1.9 2.3 5 1.9 5.8-.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
+  '</svg>';
+
+var DOG_LINES = ['汪！', '摸摸头，今天也要开心', '我在呢，随时可以找我',
+  '记得喝一口水', '喜欢你们俩 ♡', '累了就歇一会儿吧'];
+
+function dogLine(){
+  var h = new Date().getHours();
+  var s = h < 5 ? '这么晚还没睡呀，我陪你' :
+          h < 11 ? '早安，今天也一起加油' :
+          h < 14 ? '到饭点了，记得好好吃饭' :
+          h < 18 ? '下午犯困就摸摸我' :
+          h < 23 ? '今天辛苦啦，抱一下' : '快睡吧，明天见';
+  if(S.needs && S.needs.length){
+    var p = S.needs.filter(function(n){ return !n.done; }).length;
+    if(p) s += '　还有 <b>' + p + ' 件</b>没做哦';
+  }
+  return s;
+}
+
+function dogBark(){
+  var p = $('#dogPup');
+  if(p){ p.classList.remove('hop'); void p.offsetWidth; p.classList.add('hop'); }
+  var b = $('#dogBubble');
+  if(b) b.innerHTML = DOG_LINES[Math.floor(Math.random() * DOG_LINES.length)];
+}
+
 function renderHome(){
   var d = dayIncl(S.since);
   var pend = S.needs.filter(function(n){ return !n.done; }).length;
@@ -899,7 +1021,7 @@ function renderHome(){
 
   $('#home').innerHTML =
     '<header class="topbar">' +
-      '<div class="logo"><span class="dot"></span><b>Us.OS</b><span class="ver">v3.0</span></div>' +
+      '<div class="logo">' + DOG_HEAD_SVG + '<b>Us.OS</b><span class="ver">v3.1</span></div>' +
       '<div class="top-right">' +
         '<button class="icon-btn sm" data-go="settings" id="cloudDot" aria-label="云同步">☁︎</button>' +
         '<button class="icon-btn sm" data-go="search" aria-label="搜索">🔍</button>' +
@@ -920,6 +1042,11 @@ function renderHome(){
           '<span class="d"></span>' + esc(S.status || 'TA 还没来') + '</button>' +
       '</div>' +
     '</section>' +
+
+    '<div class="dog-say">' +
+      '<div class="pup" id="dogPup" role="button" tabindex="0" aria-label="摸摸小狗">' + DOG_SIT_SVG + '</div>' +
+      '<div class="dog-bubble" id="dogBubble">' + dogLine() + '</div>' +
+    '</div>' +
 
     '<div class="statrow">' +
       '<button class="stat rose" data-go="needs"><b>' + pend + '</b><span>待完成</span></button>' +
@@ -945,7 +1072,7 @@ function renderHome(){
     '</section>' +
 
     '<p class="tagline">慢慢记录，<i>♡</i>&nbsp;慢慢爱你</p>' +
-    '<div class="foot">Us.OS v3.0 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · ' +
+    '<div class="foot">Us.OS v3.1 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · ' +
       (syncReady() ? '已连云端' : '数据存在这台设备') + '</div>';
 
   tick();
@@ -983,6 +1110,8 @@ document.addEventListener('click', function(e){
   if(go){ openApp(go.dataset.go); return; }
   var fb = e.target.closest('[data-fab]');
   if(fb && ui.app && App[ui.app].onFab){ App[ui.app].onFab(); return; }
+  var pup = e.target.closest('#dogPup');
+  if(pup){ dogBark(); return; }
   var cs = e.target.closest('[data-close-sheet]');
   if(cs){ closeSheet(); }
 });
@@ -991,6 +1120,7 @@ document.addEventListener('click', function(e){
 function applyTheme(){
   document.documentElement.setAttribute('data-theme', S.theme || 'rose');
 }
+
 
 /* ================= 心愿记录 ================= */
 var CATS = [
@@ -1455,6 +1585,7 @@ function burstHearts(){
     })(i);
   }
 }
+
 
 /* ================= 决策转盘 ================= */
 App.wheel = {
@@ -2225,6 +2356,7 @@ App.habits = {
   }
 };
 
+
 /* ================= 云同步 =================
    思路：整份文档放一行，客户端做「按条目合并」
    · 每条记录带 _u（最后修改时间），同一 id 取较新的
@@ -2744,6 +2876,7 @@ function startSyncPoll(){
   window.addEventListener('online', function(){ if(syncReady()) syncNow(); });
   window.addEventListener('offline', function(){ S.sync.state = 'offline'; renderSyncUI(); });
 }
+
 
 /* ================= 搜索 ================= */
 App.search = {
