@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="Us.OS · 只属于我们俩的小星球">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.92em' font-size='88'>🐶</text></svg>">
-<title>Us.OS v4.5 · 我们的角落</title>
+<title>Us.OS v4.6 · 我们的角落</title>
 <style>
 /* ============ 设计变量 ============ */
 :root{
@@ -1229,7 +1229,7 @@ function renderHome(){
 
   $('#home').innerHTML =
     '<header class="topbar">' +
-      '<div class="logo"><span class="dogface"></span><b>Us.OS</b><span class="ver">v4.5</span></div>' +
+      '<div class="logo"><span class="dogface"></span><b>Us.OS</b><span class="ver">v4.6</span></div>' +
       '<div class="top-right">' +
         '<button class="icon-btn sm" data-go="settings" id="cloudDot" aria-label="云同步">☁︎</button>' +
         '<button class="icon-btn sm" data-go="search" aria-label="搜索">🔍</button>' +
@@ -1293,7 +1293,7 @@ function renderHome(){
 
     '<div class="home-dog"><span class="pic"></span></div>' +
     '<p class="tagline">慢慢记录，<i>♡</i>&nbsp;慢慢爱你</p>' +
-    '<div class="foot">Us.OS v4.5 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · ' +
+    '<div class="foot">Us.OS v4.6 · 只属于 ' + esc(S.names.he) + ' & ' + esc(S.names.she) + ' · ' +
       (syncReady() ? '已连云端' : '数据存在这台设备') + '</div>';
 
   tick();
@@ -3224,12 +3224,14 @@ function startSyncPoll(){
         continue;
       }
 
-      /* 平地 */
-      var len = 210 + Math.random() * 170;
+      /* 平地：带横杆的段落要够长，横杆后面必须留出 200px 空地，
+         否则玩家上台阶/跳坑的起跳点会撞在横杆上 */
+      var useBar = (d > 22 && Math.random() < .5);
+      var len = (useBar ? 480 : 210) + Math.random() * 170;
       addGround(genX, len);
-      if(d > 22 && Math.random() < .5){
-        var bx = genX + 70 + Math.random() * 60;
-        if(bx + 64 < genX + len - 40 && Math.random() < .5) addBar(bx);
+      if(useBar){
+        var bx = genX + 130 + Math.random() * 40;
+        if(bx + 64 < genX + len - 210) addBar(bx);
       }
       if(d > 16 && Math.random() < .42) addMob(genX + len * (.35 + Math.random() * .4), 'walk');
       if(Math.random() < .7) coinLine(genX + 40, 3 + Math.floor(Math.random() * 2), gy() - 62, 24);
@@ -3309,7 +3311,7 @@ function startSyncPoll(){
     clouds = [];
     for(var i = 0; i < 7; i++)
       clouds.push({ x: Math.random() * 1400, y: 40 + Math.random() * 120, s: .55 + Math.random() * .9, sp: .12 + Math.random() * .18 });
-    hud();
+    hud(); hudNumbers(); hudT = 0;
   }
 
   function start(){
@@ -3458,7 +3460,7 @@ function startSyncPoll(){
     }
 
     gen();
-    if(timeRun - hudT > .1){ hudT = timeRun; hudNumbers(); }
+    if(timeRun - hudT > .06){ hudT = timeRun; hudNumbers(); }
   }
 
   function hudNumbers(){
@@ -3999,7 +4001,7 @@ App.more = {
         '<span style="color:var(--ink3);font-size:16px">›</span></button>';
     }).join('') + '</div>' +
     '<div class="more-dog"><div class="pic"></div><p>都记在这儿了，慢慢来 ♡</p></div>' +
-    '<p class="hint" style="text-align:center;margin-top:6px">Us.OS v4.5 · 数据只在这台设备</p>';
+    '<p class="hint" style="text-align:center;margin-top:6px">Us.OS v4.6 · 数据只在这台设备</p>';
   },
   mount: function(root){
     root.onclick = function(e){
@@ -4198,7 +4200,7 @@ App.settings = {
 
       '<div class="sec">关于</div>' +
       '<div class="card">' +
-        '<div class="set-row"><div class="sl"><b>Us.OS v4.5</b><span>我们的角落 · 能玩版</span></div>' +
+        '<div class="set-row"><div class="sl"><b>Us.OS v4.6</b><span>我们的角落 · 能玩版</span></div>' +
           '<button class="btn sm ghost" data-go="releases">更新说明</button></div>' +
         '<div class="set-row"><div class="sl"><b>数据存在哪</b><span>这台设备的浏览器本地，不上传服务器</span></div></div>' +
         '<div class="set-row"><div class="sl"><b>注意事项</b><span>清浏览器缓存 / 换设备前，记得先导出备份</span></div></div>' +
@@ -4332,6 +4334,10 @@ App.releases = {
       ['改进', '删掉境外字体依赖，断网也能正常显示'],
       ['改进', '底部导航改为真实入口，触控区域放大到 40px 以上']
     ];
+    var v46 = [
+      ['修复', '跑的时候米数会实时刷新了（之前重开一局后计数会卡住不动）'],
+      ['修复', '带刺横杆不会再刷在台阶和坑的起跳点上，上台阶时不会再莫名扣命']
+    ];
     var v45 = [
       ['新增', '小狗快跑搬到首页了，打开页面就能看到，不用再进「更多」'],
       ['改进', '从上面踩到怪物不扣命了，会把它踩扁然后弹起来']
@@ -4361,6 +4367,19 @@ App.releases = {
       ['改进', '浏览器标签页换成小狗图标']
     ];
     return '<div class="card" style="margin-bottom:12px">' +
+        '<div style="display:flex;align-items:center;gap:9px;margin-bottom:6px">' +
+          '<span style="font-size:20px">🔧</span>' +
+          '<div><h3 style="font-size:15px;color:var(--strong)">v4.6 · 两处修复</h3>' +
+          '<p class="hint" style="margin:0">米数实时刷新，横杆不再挡路</p></div>' +
+        '</div>' +
+      v46.map(function(x){
+        return '<div class="row" style="align-items:flex-start">' +
+          '<span class="tag t-daily" style="margin-top:2px">' + x[0] + '</span>' +
+          '<div class="row-main"><div class="row-sub" style="margin-top:0;font-size:12.5px;color:var(--ink2)">' + esc(x[1]) + '</div></div>' +
+        '</div>';
+      }).join('') +
+      '</div>' +
+      '<div class="card" style="margin-bottom:12px">' +
         '<div style="display:flex;align-items:center;gap:9px;margin-bottom:6px">' +
           '<span style="font-size:20px">🐾</span>' +
           '<div><h3 style="font-size:15px;color:var(--strong)">v4.5 · 首页开跑</h3>' +
